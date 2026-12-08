@@ -5,6 +5,7 @@ const RULE_ID_BASE = 9000;
 const K_SESSION = 'vm.session';
 const K_PENDING = 'vm.pending';
 const K_PREFS = 'vm.prefs';
+const K_CUSTOMS = 'vm.customs';
 
 const SANDBOX = [
   'allow-scripts',
@@ -27,6 +28,7 @@ const state = {
   tabId: null,
   url: '',
   devices: [],
+  customs: [],
   scale: 'fit-h',
   sync: true,
   frames: new Set(),
@@ -51,10 +53,11 @@ async function init() {
   await cleanupStaleRules();
   await installFrameRule();
 
-  const data = await chrome.storage.local.get([K_PENDING, K_SESSION, K_PREFS]);
+  const data = await chrome.storage.local.get([K_PENDING, K_SESSION, K_PREFS, K_CUSTOMS]);
   const pending = data[K_PENDING];
   const session = data[K_SESSION];
   const prefs = data[K_PREFS] || {};
+  state.customs = Array.isArray(data[K_CUSTOMS]) ? data[K_CUSTOMS] : [];
 
   if (pending && Date.now() - (pending.ts || 0) < 120000) {
     state.url = pending.url || '';
@@ -554,6 +557,12 @@ function bind() {
 
   bindPanning();
 
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes[K_CUSTOMS]) return;
+    state.customs = Array.isArray(changes[K_CUSTOMS].newValue) ? changes[K_CUSTOMS].newValue : [];
+    if (!$('#picker').hidden) renderPicker();
+  });
+
   window.addEventListener('message', onFrameMessage);
 
   window.addEventListener('pagehide', () => {
@@ -761,33 +770,57 @@ function renderPicker() {
   const present = new Set(state.devices.map((device) => device.id));
 
   for (const group of window.VM_PRESETS) {
-    const section = document.createElement('section');
-    section.className = 'pgroup';
-
-    const title = document.createElement('h4');
-    title.textContent = group.label;
-    section.appendChild(title);
-
-    const chips = document.createElement('div');
-    chips.className = 'pchips';
-    for (const device of group.devices) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'chip' + (present.has(device.id) ? ' on' : '');
-
-      const name = document.createElement('span');
-      name.textContent = device.name;
-      const size = document.createElement('em');
-      size.textContent = `${device.width}×${device.height}`;
-
-      chip.append(name, size);
-      chip.addEventListener('click', () => togglePreset(device));
-      chips.appendChild(chip);
-    }
-
-    section.appendChild(chips);
-    box.appendChild(section);
+    box.appendChild(buildPickerGroup(group.label, group.devices, false, present));
   }
+  if (state.customs.length) {
+    box.appendChild(buildPickerGroup('自定义', state.customs, true, present));
+  }
+}
+
+function buildPickerGroup(label, devices, removable, present) {
+  const section = document.createElement('section');
+  section.className = 'pgroup';
+
+  const title = document.createElement('h4');
+  title.textContent = label;
+  section.appendChild(title);
+
+  const chips = document.createElement('div');
+  chips.className = 'pchips';
+  for (const device of devices) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip' + (present.has(device.id) ? ' on' : '');
+
+    const name = document.createElement('span');
+    name.textContent = device.name;
+    const size = document.createElement('em');
+    size.textContent = `${device.width}×${device.height}`;
+
+    chip.append(name, size);
+    if (removable) {
+      const remove = document.createElement('span');
+      remove.className = 'chip-x';
+      remove.textContent = '✕';
+      remove.title = '删除该自定义设备';
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation();
+        removeCustomDevice(device.id);
+      });
+      chip.appendChild(remove);
+    }
+    chip.addEventListener('click', () => togglePreset(device));
+    chips.appendChild(chip);
+  }
+
+  section.appendChild(chips);
+  return section;
+}
+
+function removeCustomDevice(id) {
+  state.customs = state.customs.filter((item) => item.id !== id);
+  chrome.storage.local.set({ [K_CUSTOMS]: state.customs });
+  renderPicker();
 }
 
 function togglePreset(device) {
@@ -809,14 +842,14 @@ function addCustomFromPicker() {
     toast('请输入有效的宽高（120 - 9999）');
     return;
   }
-  const created = ensureKey({
-    id: `custom-${width}x${height}-${Date.now().toString(36)}`,
-    name: '自定义',
-    width,
-    height,
-    dpr: 1,
-    mobile: width < 768
-  });
+  const id = `custom-${width}x${height}`;
+  let customDevice = state.customs.find((item) => item.id === id) || window.VM_findDevice(id);
+  if (!customDevice) {
+    customDevice = { id, name: '自定义', width, height, dpr: 1, mobile: width < 768 };
+    state.customs.push(customDevice);
+    chrome.storage.local.set({ [K_CUSTOMS]: state.customs });
+  }
+  const created = ensureKey(customDevice);
   state.devices.push(created);
   appendDevice(created);
   renderPicker();

@@ -412,6 +412,15 @@ body {
 
 .chip.on em { color: #a8c6ff; }
 
+.chip-x {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.chip-x:hover { color: #ff8080; }
+
 .toast {
   position: fixed;
   left: 50%;
