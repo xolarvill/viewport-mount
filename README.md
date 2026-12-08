@@ -136,11 +136,12 @@ viewport-mount/
 - 打包发布文件（Windows PowerShell）：
 
 ```powershell
-Compress-Archive -Path manifest.json,popup.html,popup.css,popup.js,preview.html,preview.css,preview.js,presets.js,history.js,history.css,content.js,icons -DestinationPath dist/viewport-mount-v1.0.0.zip
+Compress-Archive -Path manifest.json,popup.html,popup.css,popup.js,preview.html,preview.css,preview.js,presets.js,history.js,history.css,content.js,icons -DestinationPath dist/viewport-mount-v1.1.0.zip
 ```
 
 ZIP 根目录即扩展根目录，解压后可直接「加载已解压的扩展程序」。
 
 ## 版本
 
+- **1.1.0** —— 新增地址栏最近访问历史下拉（支持实时筛选、键盘选择、单条删除与一键清空），精简 popup 与预览页顶栏，隐藏尺寸输入框上下调节按钮。
 - **1.0.0** —— 首个公开版本：并排多视口预览、设备与断点预设、自定义尺寸、缩放、同步滚动、真实窗口打开、当前标签页视口模拟与还原。
