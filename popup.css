@@ -146,6 +146,24 @@ body {
 
 .custom .x { color: var(--muted); }
 
+.custom .check {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.custom .check input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .actions {
   display: flex;
   gap: 8px;

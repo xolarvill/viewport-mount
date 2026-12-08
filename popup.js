@@ -3,12 +3,15 @@ const $ = (sel) => document.querySelector(sel);
 const K_SELECTION = 'vm.selection';
 const K_CUSTOMS = 'vm.customs';
 const K_PENDING = 'vm.pending';
+const K_SESSION = 'vm.session';
+const K_PREFS = 'vm.prefs';
 
 const state = {
   tabId: null,
   tabUrl: '',
   selected: new Set(),
-  customs: []
+  customs: [],
+  prefs: { scale: 'fit-h', sync: true }
 };
 
 /* 首帧：先用静态预设同步渲染，popup 不会先出现空白小窗口 */
@@ -20,7 +23,7 @@ loadState();
 async function loadState() {
   const [tabs, data] = await Promise.all([
     chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
-    chrome.storage.local.get([K_SELECTION, K_CUSTOMS])
+    chrome.storage.local.get([K_SELECTION, K_CUSTOMS, K_PREFS, K_SESSION])
   ]);
 
   const tab = tabs && tabs[0];
@@ -31,6 +34,14 @@ async function loadState() {
 
   state.selected = new Set(Array.isArray(data[K_SELECTION]) ? data[K_SELECTION] : []);
   state.customs = Array.isArray(data[K_CUSTOMS]) ? data[K_CUSTOMS] : [];
+
+  const prefs = data[K_PREFS] || {};
+  const session = data[K_SESSION] || {};
+  state.prefs = {
+    scale: prefs.scale || session.scale || 'fit-h',
+    sync: typeof prefs.sync === 'boolean' ? prefs.sync : (typeof session.sync === 'boolean' ? session.sync : true)
+  };
+  $('#autoSync').checked = state.prefs.sync;
 
   const valid = new Set(allDevices().map((device) => device.id));
   for (const id of Array.from(state.selected)) {
@@ -192,6 +203,10 @@ function bind() {
   }
 
   $('#addCustom').addEventListener('click', addCustom);
+  $('#autoSync').addEventListener('change', () => {
+    state.prefs = Object.assign({}, state.prefs, { sync: $('#autoSync').checked });
+    chrome.storage.local.set({ [K_PREFS]: state.prefs });
+  });
   $('#preview').addEventListener('click', openPreview);
   $('#emulate').addEventListener('click', emulateCurrentTab);
   $('#restore').addEventListener('click', restoreCurrentTab);

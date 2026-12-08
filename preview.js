@@ -4,6 +4,7 @@ const CH = 'viewport-mount';
 const RULE_ID_BASE = 9000;
 const K_SESSION = 'vm.session';
 const K_PENDING = 'vm.pending';
+const K_PREFS = 'vm.prefs';
 
 const SANDBOX = [
   'allow-scripts',
@@ -27,7 +28,7 @@ const state = {
   url: '',
   devices: [],
   scale: 'fit-h',
-  sync: false,
+  sync: true,
   frames: new Set()
 };
 
@@ -49,9 +50,10 @@ async function init() {
   await cleanupStaleRules();
   await installFrameRule();
 
-  const data = await chrome.storage.local.get([K_PENDING, K_SESSION]);
+  const data = await chrome.storage.local.get([K_PENDING, K_SESSION, K_PREFS]);
   const pending = data[K_PENDING];
   const session = data[K_SESSION];
+  const prefs = data[K_PREFS] || {};
 
   if (pending && Date.now() - (pending.ts || 0) < 120000) {
     state.url = pending.url || '';
@@ -60,9 +62,12 @@ async function init() {
   } else if (session) {
     state.url = session.url || '';
     state.devices = (session.devices || []).map(ensureKey);
-    state.scale = session.scale || 'fit-h';
-    state.sync = Boolean(session.sync);
   }
+
+  state.scale = prefs.scale || (session && session.scale) || 'fit-h';
+  state.sync = typeof prefs.sync === 'boolean'
+    ? prefs.sync
+    : (session && typeof session.sync === 'boolean' ? session.sync : true);
 
   if (!state.devices.length) state.devices = defaultDevices();
 
@@ -341,6 +346,7 @@ function bind() {
   $('#scale').addEventListener('change', () => {
     state.scale = $('#scale').value;
     applyScale();
+    savePrefs();
     save();
   });
 
@@ -350,6 +356,7 @@ function bind() {
       ensureInjected();
       toast('同步滚动已开启');
     }
+    savePrefs();
     save();
   });
 
@@ -517,6 +524,15 @@ function addCustomFromPicker() {
   renderPicker();
 }
 
+function savePrefs() {
+  chrome.storage.local.set({
+    [K_PREFS]: {
+      scale: state.scale,
+      sync: state.sync
+    }
+  });
+}
+
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -524,6 +540,10 @@ function save() {
       [K_SESSION]: {
         url: state.url,
         devices: state.devices,
+        scale: state.scale,
+        sync: state.sync
+      },
+      [K_PREFS]: {
         scale: state.scale,
         sync: state.sync
       }
