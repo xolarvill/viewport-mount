@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Viewport Mount - 响应式视口观察器",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "一键把页面切换到常见设备视口，并排对比各断点下的响应式布局。",
   "minimum_chrome_version": "100",
   "permissions": [
