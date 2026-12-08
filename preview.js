@@ -153,6 +153,25 @@ function render() {
   if (state.sync) ensureInjected();
 }
 
+function appendDevice(device) {
+  stage.appendChild(buildDevice(device));
+  applyScale();
+  save();
+  if (state.sync) ensureInjected();
+}
+
+function removeDevice(key) {
+  state.devices = state.devices.filter((item) => item.key !== key);
+  const el = stage.querySelector(`.device[data-key="${CSS.escape(key)}"]`);
+  if (el) {
+    const part = parts.get(el);
+    if (part && part.iframe.contentWindow) state.frames.delete(part.iframe.contentWindow);
+    el.remove();
+  }
+  applyScale();
+  save();
+}
+
 function buildDevice(device) {
   const el = document.createElement('section');
   el.className = 'device';
@@ -251,8 +270,8 @@ function buildDevice(device) {
     } else if (action === 'popup') {
       openWindow(device);
     } else if (action === 'remove') {
-      state.devices = state.devices.filter((item) => item !== device);
-      render();
+      removeDevice(device.key);
+      if (!$('#picker').hidden) renderPicker();
     }
   });
 
@@ -500,13 +519,14 @@ function renderPicker() {
 }
 
 function togglePreset(device) {
-  const exists = state.devices.some((item) => item.id === device.id);
-  if (exists) {
-    state.devices = state.devices.filter((item) => item.id !== device.id);
+  const existing = state.devices.filter((item) => item.id === device.id);
+  if (existing.length) {
+    for (const item of existing) removeDevice(item.key);
   } else {
-    state.devices.push(ensureKey(device));
+    const created = ensureKey(device);
+    state.devices.push(created);
+    appendDevice(created);
   }
-  render();
   renderPicker();
 }
 
@@ -517,10 +537,16 @@ function addCustomFromPicker() {
     toast('请输入有效的宽高（120 - 9999）');
     return;
   }
-  state.devices.push(
-    ensureKey({ id: `custom-${width}x${height}-${Date.now().toString(36)}`, name: '自定义', width, height, dpr: 1, mobile: width < 768 })
-  );
-  render();
+  const created = ensureKey({
+    id: `custom-${width}x${height}-${Date.now().toString(36)}`,
+    name: '自定义',
+    width,
+    height,
+    dpr: 1,
+    mobile: width < 768
+  });
+  state.devices.push(created);
+  appendDevice(created);
   renderPicker();
 }
 
