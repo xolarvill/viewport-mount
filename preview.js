@@ -29,7 +29,8 @@ const state = {
   devices: [],
   scale: 'fit-h',
   sync: true,
-  frames: new Set()
+  frames: new Set(),
+  lastScrollRatio: null
 };
 
 let keySeq = 0;
@@ -149,6 +150,7 @@ function render() {
   stage.textContent = '';
   for (const device of state.devices) stage.appendChild(buildDevice(device));
   applyScale();
+  updateStageStatus();
   save();
   if (state.sync) ensureInjected();
 }
@@ -156,6 +158,7 @@ function render() {
 function appendDevice(device) {
   stage.appendChild(buildDevice(device));
   applyScale();
+  updateStageStatus();
   save();
   if (state.sync) ensureInjected();
 }
@@ -169,6 +172,7 @@ function removeDevice(key) {
     el.remove();
   }
   applyScale();
+  updateStageStatus();
   save();
 }
 
@@ -179,6 +183,10 @@ function buildDevice(device) {
 
   const head = document.createElement('div');
   head.className = 'device-head';
+
+  const dot = document.createElement('span');
+  dot.className = 'device-dot';
+  dot.dataset.state = 'idle';
 
   const name = document.createElement('span');
   name.className = 'device-name';
@@ -203,10 +211,13 @@ function buildDevice(device) {
     iconButton('remove', '移除', '✕')
   );
 
-  head.append(name, size, scaleTag, actions);
+  head.append(dot, name, size, scaleTag, actions);
 
   const body = document.createElement('div');
   body.className = 'device-body';
+
+  const progress = document.createElement('div');
+  progress.className = 'device-progress';
 
   const scaler = document.createElement('div');
   scaler.className = 'scaler';
@@ -218,15 +229,35 @@ function buildDevice(device) {
   iframe.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
   iframe.style.width = `${device.width}px`;
   iframe.style.height = `${device.height}px`;
-  iframe.src = state.url || 'about:blank';
 
   scaler.style.width = `${device.width}px`;
   scaler.style.height = `${device.height}px`;
   scaler.appendChild(iframe);
-  body.appendChild(scaler);
+  body.append(progress, scaler);
   el.append(head, body);
 
-  parts.set(el, { iframe, scaler, body, scaleTag });
+  const part = {
+    iframe,
+    scaler,
+    body,
+    scaleTag,
+    dot,
+    loadState: 'idle',
+    synced: false,
+    attemptedInject: false,
+    reloading: false,
+    reloadTarget: ''
+  };
+  parts.set(el, part);
+
+  if (state.url) {
+    markLoading(el);
+    iframe.src = state.url;
+  } else {
+    el.dataset.loading = '0';
+    iframe.src = 'about:blank';
+    updateFrameBadge(el);
+  }
 
   const syncLabel = () => {
     name.title = `${device.name} · ${device.width}×${device.height} · DPR ${device.dpr || 1}`;
@@ -266,7 +297,7 @@ function buildDevice(device) {
       heightInput.value = device.height;
       resize();
     } else if (action === 'reload') {
-      reloadFrame(iframe);
+      reloadFrame(el);
     } else if (action === 'popup') {
       openWindow(device);
     } else if (action === 'remove') {
@@ -276,7 +307,26 @@ function buildDevice(device) {
   });
 
   iframe.addEventListener('load', () => {
+    if (part.reloading) {
+      part.reloading = false;
+      iframe.src = part.reloadTarget;
+      return;
+    }
+    el.dataset.loading = '0';
+    if (!state.url) {
+      part.loadState = 'idle';
+      part.synced = false;
+      part.attemptedInject = false;
+      updateFrameBadge(el);
+      updateStageStatus();
+      return;
+    }
     if (iframe.contentWindow) state.frames.add(iframe.contentWindow);
+    part.loadState = 'loaded';
+    part.synced = false;
+    part.attemptedInject = false;
+    updateFrameBadge(el);
+    updateStageStatus();
     if (state.sync) ensureInjected();
   });
 
@@ -330,8 +380,107 @@ function applyScale() {
   }
 }
 
-function reloadFrame(iframe) {
-  iframe.src = state.url || iframe.src;
+function markLoading(el) {
+  const part = parts.get(el);
+  if (!part) return;
+  part.loadState = 'loading';
+  part.synced = false;
+  part.attemptedInject = false;
+  el.dataset.loading = '1';
+  updateFrameBadge(el);
+  updateStageStatus();
+}
+
+function updateFrameBadge(el) {
+  const part = parts.get(el);
+  if (!part || !part.dot) return;
+  if (part.loadState === 'loading') {
+    part.dot.dataset.state = 'loading';
+    part.dot.title = '正在加载…';
+  } else if (part.loadState === 'loaded') {
+    if (state.sync) {
+      if (part.synced) {
+        part.dot.dataset.state = 'synced';
+        part.dot.title = '已加载 · 同步滚动就绪';
+      } else if (part.attemptedInject) {
+        part.dot.dataset.state = 'nosync';
+        part.dot.title = '已加载 · 无法接入同步滚动（可能被页面限制）';
+      } else {
+        part.dot.dataset.state = 'ready';
+        part.dot.title = '已加载 · 正在接入同步滚动…';
+      }
+    } else {
+      part.dot.dataset.state = 'ready';
+      part.dot.title = '已加载';
+    }
+  } else {
+    part.dot.dataset.state = 'idle';
+    part.dot.title = '未加载';
+  }
+}
+
+function updateAllBadges() {
+  for (const el of stage.querySelectorAll('.device')) updateFrameBadge(el);
+}
+
+function updateStageStatus() {
+  const statusEl = $('#syncStatus');
+  if (!statusEl) return;
+  if (!state.url) {
+    statusEl.hidden = true;
+    statusEl.textContent = '';
+    statusEl.className = 'sync-status';
+    statusEl.title = '';
+    return;
+  }
+
+  const els = Array.from(stage.querySelectorAll('.device'));
+  const total = els.length;
+  let loaded = 0;
+  let loading = 0;
+  let synced = 0;
+
+  for (const el of els) {
+    const part = parts.get(el);
+    if (!part) continue;
+    if (part.loadState === 'loading') loading += 1;
+    else if (part.loadState === 'loaded') {
+      loaded += 1;
+      if (part.synced) synced += 1;
+    }
+  }
+
+  if (loading > 0) {
+    statusEl.hidden = false;
+    statusEl.textContent = `加载中 ${loaded}/${total}`;
+    statusEl.className = 'sync-status loading';
+    statusEl.title = '';
+  } else if (state.sync && total > 0) {
+    statusEl.hidden = false;
+    statusEl.textContent = `已同步 ${synced}/${total}`;
+    statusEl.className = synced === total ? 'sync-status ok' : 'sync-status';
+    statusEl.title = synced === total ? '所有视口同步滚动已就绪' : '部分视口受页面限制未能接入同步滚动';
+  } else {
+    statusEl.hidden = true;
+    statusEl.textContent = '';
+    statusEl.className = 'sync-status';
+    statusEl.title = '';
+  }
+}
+
+function reloadFrame(el) {
+  const part = parts.get(el);
+  if (!part) return;
+  const target = state.url || part.iframe.src;
+  if (!target || target === 'about:blank') return;
+  markLoading(el);
+  if (target.includes('#')) {
+    part.reloading = true;
+    part.reloadTarget = target;
+    part.iframe.src = 'about:blank';
+  } else {
+    part.iframe.src = target;
+  }
 }
 
 function openWindow(device) {
@@ -375,15 +524,14 @@ function bind() {
       ensureInjected();
       toast('同步滚动已开启');
     }
+    updateAllBadges();
+    updateStageStatus();
     savePrefs();
     save();
   });
 
   $('#refreshAll').addEventListener('click', () => {
-    for (const el of stage.querySelectorAll('.device')) {
-      const part = parts.get(el);
-      if (part) reloadFrame(part.iframe);
-    }
+    for (const el of stage.querySelectorAll('.device')) reloadFrame(el);
   });
 
   $('#openAll').addEventListener('click', () => {
@@ -419,12 +567,17 @@ function loadUrl() {
     return;
   }
   state.url = url;
+  state.lastScrollRatio = null;
   $('#url').value = url;
   if (window.VMHistory) window.VMHistory.add(url);
   for (const el of stage.querySelectorAll('.device')) {
     const part = parts.get(el);
-    if (part) part.iframe.src = url;
+    if (part) {
+      markLoading(el);
+      part.iframe.src = url;
+    }
   }
+  updateStageStatus();
   save();
   toast('已加载到全部视口');
 }
@@ -441,9 +594,34 @@ function normalizeUrl(raw) {
 
 function onFrameMessage(event) {
   const data = event.data;
-  if (!data || data.ch !== CH || data.type !== 'scroll') return;
+  if (!data || data.ch !== CH) return;
+
+  if (data.type === 'ready') {
+    state.frames.add(event.source);
+    for (const el of stage.querySelectorAll('.device')) {
+      const part = parts.get(el);
+      if (part && part.iframe.contentWindow === event.source) {
+        part.synced = true;
+        part.attemptedInject = true;
+        updateFrameBadge(el);
+        break;
+      }
+    }
+    updateStageStatus();
+    if (state.sync && state.lastScrollRatio != null) {
+      try {
+        event.source.postMessage({ ch: CH, type: 'scroll', ratio: state.lastScrollRatio }, '*');
+      } catch (e) {
+        /* 忽略 */
+      }
+    }
+    return;
+  }
+
+  if (data.type !== 'scroll') return;
   if (!state.sync) return;
   if (!state.frames.has(event.source)) return;
+  state.lastScrollRatio = data.ratio;
   for (const win of state.frames) {
     if (win === event.source) continue;
     try {
@@ -454,7 +632,7 @@ function onFrameMessage(event) {
   }
 }
 
-/* 按需把同步滚动脚本注入到各 iframe（避免全局注入内容脚本） */
+/* 按需把同步滚动脚本逐帧注入到各 iframe（避免单个失败页面阻塞其他视口） */
 function ensureInjected() {
   if (state.tabId == null) return;
   clearTimeout(injectTimer);
@@ -465,14 +643,27 @@ function ensureInjected() {
         .filter((frame) => frame.parentFrameId === 0)
         .filter((frame) => frame.url && frame.url !== 'about:blank')
         .map((frame) => frame.frameId);
-      if (!frameIds.length) return;
-      await chrome.scripting.executeScript({
-        target: { tabId: state.tabId, frameIds },
-        files: ['content.js']
-      });
+      if (frameIds.length) {
+        await Promise.allSettled(
+          frameIds.map((frameId) =>
+            chrome.scripting.executeScript({
+              target: { tabId: state.tabId, frameIds: [frameId] },
+              files: ['content.js']
+            })
+          )
+        );
+      }
     } catch (e) {
-      /* 某些页面不允许注入，忽略 */
+      /* 忽略 */
     }
+    setTimeout(() => {
+      for (const el of stage.querySelectorAll('.device')) {
+        const part = parts.get(el);
+        if (part && part.loadState === 'loaded') part.attemptedInject = true;
+      }
+      updateAllBadges();
+      updateStageStatus();
+    }, 80);
   }, 250);
 }
 

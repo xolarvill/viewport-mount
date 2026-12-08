@@ -1,12 +1,17 @@
 /* 由预览页按需注入到各个 iframe，用于同步滚动 */
 (() => {
-  if (window.__vmScrollBridge) return;
+  const CH = 'viewport-mount';
   if (window.top === window) return;
+  if (window.__vmScrollBridge) {
+    window.parent.postMessage({ ch: CH, type: 'ready' }, '*');
+    return;
+  }
   window.__vmScrollBridge = true;
 
-  const CH = 'viewport-mount';
   let suppress = 0;
   let scheduled = false;
+
+  window.parent.postMessage({ ch: CH, type: 'ready' }, '*');
 
   function maxScroll() {
     const doc = document.scrollingElement || document.documentElement;
@@ -38,10 +43,10 @@
     if (!data || data.ch !== CH || data.type !== 'scroll') return;
     const max = maxScroll();
     suppress++;
-    window.scrollTo(0, data.ratio * max);
+    window.scrollTo(window.scrollX, data.ratio * max);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        suppress--;
+        suppress = Math.max(0, suppress - 1);
       });
     });
   });
