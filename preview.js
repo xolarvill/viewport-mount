@@ -153,7 +153,6 @@ function render() {
   stage.textContent = '';
   for (const device of state.devices) stage.appendChild(buildDevice(device));
   applyScale();
-  updateStageStatus();
   save();
   if (state.url) ensureInjected();
 }
@@ -161,7 +160,6 @@ function render() {
 function appendDevice(device) {
   stage.appendChild(buildDevice(device));
   applyScale();
-  updateStageStatus();
   save();
   if (state.url) ensureInjected();
 }
@@ -175,7 +173,6 @@ function removeDevice(key) {
     el.remove();
   }
   applyScale();
-  updateStageStatus();
   save();
 }
 
@@ -321,7 +318,6 @@ function buildDevice(device) {
       part.synced = false;
       part.attemptedInject = false;
       updateFrameBadge(el);
-      updateStageStatus();
       return;
     }
     if (iframe.contentWindow) state.frames.add(iframe.contentWindow);
@@ -329,7 +325,6 @@ function buildDevice(device) {
     part.synced = false;
     part.attemptedInject = false;
     updateFrameBadge(el);
-    updateStageStatus();
     ensureInjected();
   });
 
@@ -391,7 +386,6 @@ function markLoading(el) {
   part.attemptedInject = false;
   el.dataset.loading = '1';
   updateFrameBadge(el);
-  updateStageStatus();
 }
 
 function updateFrameBadge(el) {
@@ -424,51 +418,6 @@ function updateFrameBadge(el) {
 
 function updateAllBadges() {
   for (const el of stage.querySelectorAll('.device')) updateFrameBadge(el);
-}
-
-function updateStageStatus() {
-  const statusEl = $('#syncStatus');
-  if (!statusEl) return;
-  if (!state.url) {
-    statusEl.hidden = true;
-    statusEl.textContent = '';
-    statusEl.className = 'sync-status';
-    statusEl.title = '';
-    return;
-  }
-
-  const els = Array.from(stage.querySelectorAll('.device'));
-  const total = els.length;
-  let loaded = 0;
-  let loading = 0;
-  let synced = 0;
-
-  for (const el of els) {
-    const part = parts.get(el);
-    if (!part) continue;
-    if (part.loadState === 'loading') loading += 1;
-    else if (part.loadState === 'loaded') {
-      loaded += 1;
-      if (part.synced) synced += 1;
-    }
-  }
-
-  if (loading > 0) {
-    statusEl.hidden = false;
-    statusEl.textContent = `加载中 ${loaded}/${total}`;
-    statusEl.className = 'sync-status loading';
-    statusEl.title = '';
-  } else if (state.sync && total > 0) {
-    statusEl.hidden = false;
-    statusEl.textContent = `已同步 ${synced}/${total}`;
-    statusEl.className = synced === total ? 'sync-status ok' : 'sync-status';
-    statusEl.title = synced === total ? '所有视口同步滚动已就绪' : '部分视口受页面限制未能接入同步滚动';
-  } else {
-    statusEl.hidden = true;
-    statusEl.textContent = '';
-    statusEl.className = 'sync-status';
-    statusEl.title = '';
-  }
 }
 
 function reloadFrame(el) {
@@ -528,7 +477,6 @@ function bind() {
       toast('同步滚动已开启');
     }
     updateAllBadges();
-    updateStageStatus();
     savePrefs();
     save();
   });
@@ -661,7 +609,6 @@ function loadUrl() {
       part.iframe.src = url;
     }
   }
-  updateStageStatus();
   save();
   toast('已加载到全部视口');
 }
@@ -691,7 +638,6 @@ function onFrameMessage(event) {
         break;
       }
     }
-    updateStageStatus();
     if (state.sync && state.lastScrollRatio != null) {
       try {
         event.source.postMessage({ ch: CH, type: 'scroll', ratio: state.lastScrollRatio }, '*');
@@ -752,7 +698,6 @@ function ensureInjected() {
         if (part && part.loadState === 'loaded') part.attemptedInject = true;
       }
       updateAllBadges();
-      updateStageStatus();
     }, 80);
   }, 250);
 }
