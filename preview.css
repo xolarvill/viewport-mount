@@ -148,6 +148,19 @@ body {
   overflow: auto;
 }
 
+.stage.pan-ready {
+  cursor: grab;
+  user-select: none;
+}
+
+.stage.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.stage.pan-ready .frame,
+.stage.panning .frame { pointer-events: none; }
+
 .device {
   flex: 0 0 auto;
   display: flex;

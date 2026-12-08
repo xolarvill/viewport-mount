@@ -37,6 +37,19 @@
     { passive: true }
   );
 
+  window.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.shiftKey) return;
+      const raw = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (!raw) return;
+      const delta = event.deltaMode === 1 ? raw * 32 : event.deltaMode === 2 ? raw * window.innerHeight : raw;
+      event.preventDefault();
+      window.parent.postMessage({ ch: CH, type: 'pan-x', delta }, '*');
+    },
+    { passive: false }
+  );
+
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent) return;
     const data = event.data;

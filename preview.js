@@ -152,7 +152,7 @@ function render() {
   applyScale();
   updateStageStatus();
   save();
-  if (state.sync) ensureInjected();
+  if (state.url) ensureInjected();
 }
 
 function appendDevice(device) {
@@ -160,7 +160,7 @@ function appendDevice(device) {
   applyScale();
   updateStageStatus();
   save();
-  if (state.sync) ensureInjected();
+  if (state.url) ensureInjected();
 }
 
 function removeDevice(key) {
@@ -327,7 +327,7 @@ function buildDevice(device) {
     part.attemptedInject = false;
     updateFrameBadge(el);
     updateStageStatus();
-    if (state.sync) ensureInjected();
+    ensureInjected();
   });
 
   return el;
@@ -552,11 +552,86 @@ function bind() {
     if (event.key === 'Escape') togglePicker(false);
   });
 
+  bindPanning();
+
   window.addEventListener('message', onFrameMessage);
 
   window.addEventListener('pagehide', () => {
     if (state.tabId == null) return;
     chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [frameRuleId()] }).catch(() => {});
+  });
+}
+
+function bindPanning() {
+  let spacePan = false;
+  let dragPan = null;
+
+  const endPan = (releaseSpace) => {
+    if (releaseSpace) {
+      spacePan = false;
+      stage.classList.remove('pan-ready');
+    }
+    dragPan = null;
+    stage.classList.remove('panning');
+  };
+
+  stage.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.shiftKey) return;
+      const raw = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (!raw) return;
+      const delta = event.deltaMode === 1 ? raw * 32 : event.deltaMode === 2 ? raw * stage.clientHeight : raw;
+      event.preventDefault();
+      stage.scrollLeft += delta;
+    },
+    { passive: false }
+  );
+
+  document.addEventListener('keydown', (event) => {
+    if (event.code !== 'Space') return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!$('#picker').hidden) return;
+    const target = event.target;
+    if (
+      target &&
+      (target.matches('input, textarea, select, [contenteditable="true"]') || target.isContentEditable)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (!spacePan) {
+      spacePan = true;
+      stage.classList.add('pan-ready');
+    }
+  });
+
+  document.addEventListener('keyup', (event) => {
+    if (event.code === 'Space') endPan(true);
+  });
+
+  window.addEventListener('blur', () => endPan(true));
+
+  stage.addEventListener('mousedown', (event) => {
+    if (!((spacePan && event.button === 0) || event.button === 1)) return;
+    event.preventDefault();
+    dragPan = {
+      startX: event.clientX,
+      startY: event.clientY,
+      scrollLeft: stage.scrollLeft,
+      scrollTop: stage.scrollTop
+    };
+    stage.classList.add('panning');
+  });
+
+  window.addEventListener('mousemove', (event) => {
+    if (!dragPan) return;
+    stage.scrollLeft = dragPan.scrollLeft - (event.clientX - dragPan.startX);
+    stage.scrollTop = dragPan.scrollTop - (event.clientY - dragPan.startY);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (dragPan) endPan(false);
   });
 }
 
@@ -615,6 +690,12 @@ function onFrameMessage(event) {
         /* 忽略 */
       }
     }
+    return;
+  }
+
+  if (data.type === 'pan-x') {
+    if (!state.frames.has(event.source)) return;
+    if (Number.isFinite(data.delta)) stage.scrollLeft += data.delta;
     return;
   }
 
