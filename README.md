@@ -140,13 +140,14 @@ viewport-mount/
 - 打包发布文件（Windows PowerShell）：
 
 ```powershell
-Compress-Archive -Path manifest.json,popup.html,popup.css,popup.js,preview.html,preview.css,preview.js,presets.js,history.js,history.css,content.js,icons -DestinationPath dist/viewport-mount-v1.2.0.zip
+Compress-Archive -Path manifest.json,popup.html,popup.css,popup.js,preview.html,preview.css,preview.js,presets.js,history.js,history.css,content.js,icons -DestinationPath dist/viewport-mount-v1.3.0.zip
 ```
 
 ZIP 根目录即扩展根目录，解压后可直接「加载已解压的扩展程序」。
 
 ## 版本
 
+- **1.3.0** —— 预览页支持按住视口标题栏拖拽调整左右顺序并随会话保存；新增视口（预设或自定义尺寸）按宽度自动插入到合适位置，不再追加到末尾，popup 选中的设备顺序同样按宽度排列。
 - **1.2.0** —— 持久化同步滚动与缩放偏好（默认开启同步滚动并支持在 popup 切换），新增视口加载进度条与同步状态圆点、逐帧容错注入与晚加载滚动对齐、`Shift + 滚轮` / `Space + 拖拽` / 中键拖拽横向平移舞台、增量增删视口不重载已有页面，以及 popup 与预览页自定义设备同步。
 - **1.1.0** —— 新增地址栏最近访问历史下拉（支持实时筛选、键盘选择、单条删除与一键清空），精简 popup 与预览页顶栏，隐藏尺寸输入框上下调节按钮。
 - **1.0.0** —— 首个公开版本：并排多视口预览、设备与断点预设、自定义尺寸、缩放、同步滚动、真实窗口打开、当前标签页视口模拟与还原。
