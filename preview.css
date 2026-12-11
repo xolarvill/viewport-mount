@@ -163,7 +163,22 @@ body {
   align-items: center;
   gap: 8px;
   height: 30px;
+  cursor: grab;
+  user-select: none;
 }
+
+.device-head input { cursor: auto; }
+
+.device.dragging {
+  opacity: 0.6;
+  z-index: 3;
+}
+
+.device.dragging .device-head { cursor: grabbing; }
+
+.device.dragging .frame { pointer-events: none; }
+
+body.reordering { user-select: none; }
 
 .device-dot {
   width: 7px;

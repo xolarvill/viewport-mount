@@ -157,8 +157,20 @@ function render() {
   if (state.url) ensureInjected();
 }
 
-function appendDevice(device) {
-  stage.appendChild(buildDevice(device));
+/* 新视口按宽度升序插入：落在第一个更大视口之前，保持从左到右由小到大 */
+function insertDevice(device) {
+  if (state.devices.some((item) => item.key === device.key)) return;
+  let index = state.devices.findIndex((item) => item.width > device.width);
+  if (index < 0) index = state.devices.length;
+
+  const el = buildDevice(device);
+  const before = index < state.devices.length
+    ? stage.querySelector(`.device[data-key="${CSS.escape(state.devices[index].key)}"]`)
+    : null;
+  if (before) stage.insertBefore(el, before);
+  else stage.appendChild(el);
+
+  state.devices.splice(index, 0, device);
   applyScale();
   save();
   if (state.url) ensureInjected();
@@ -260,7 +272,7 @@ function buildDevice(device) {
   }
 
   const syncLabel = () => {
-    name.title = `${device.name} · ${device.width}×${device.height} · DPR ${device.dpr || 1}`;
+    name.title = `${device.name} · ${device.width}×${device.height} · DPR ${device.dpr || 1} · 按住拖拽可调整顺序`;
   };
   syncLabel();
 
@@ -504,6 +516,7 @@ function bind() {
   });
 
   bindPanning();
+  bindReordering();
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[K_CUSTOMS]) return;
@@ -517,6 +530,55 @@ function bind() {
     if (state.tabId == null) return;
     chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [frameRuleId()] }).catch(() => {});
   });
+}
+
+/* 按住视口标题栏即可拖拽排序，松开时按 DOM 顺序同步 state.devices */
+function bindReordering() {
+  let drag = null;
+
+  const endDrag = () => {
+    if (!drag) return;
+    const { el } = drag;
+    drag = null;
+    document.body.classList.remove('reordering');
+    el.classList.remove('dragging');
+    const order = Array.from(stage.querySelectorAll('.device')).map((node) => node.dataset.key);
+    state.devices.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    save();
+  };
+
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const el = event.target.closest('.device');
+    if (!el || !stage.contains(el)) return;
+    if (!event.target.closest('.device-head') || event.target.closest('input, button')) return;
+    event.preventDefault();
+    drag = { el, startX: event.clientX, startY: event.clientY };
+  });
+
+  window.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    const el = drag.el;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!el.classList.contains('dragging')) {
+      if (Math.hypot(dx, dy) < 5) return;
+      el.classList.add('dragging');
+      document.body.classList.add('reordering');
+      stage.classList.remove('pan-ready', 'panning');
+    }
+
+    /* 指针进入某个“已缩放”视口块时，让位给这个块 */
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    const target = hit && hit.closest('.device');
+    if (!target || target === el || !stage.contains(target)) return;
+    const rect = target.getBoundingClientRect();
+    const after = event.clientX > rect.left + rect.width / 2;
+    stage.insertBefore(el, after ? target.nextSibling : target);
+  });
+
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
 }
 
 function bindPanning() {
