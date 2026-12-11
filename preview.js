@@ -160,8 +160,7 @@ function render() {
 /* 新视口按宽度升序插入：落在第一个更大视口之前，保持从左到右由小到大 */
 function insertDevice(device) {
   if (state.devices.some((item) => item.key === device.key)) return;
-  let index = state.devices.findIndex((item) => item.width > device.width);
-  if (index < 0) index = state.devices.length;
+  const index = window.VM_insertIndex(state.devices, device.width);
 
   const el = buildDevice(device);
   const before = index < state.devices.length
@@ -835,9 +834,7 @@ function togglePreset(device) {
   if (existing.length) {
     for (const item of existing) removeDevice(item.key);
   } else {
-    const created = ensureKey(device);
-    state.devices.push(created);
-    appendDevice(created);
+    insertDevice(ensureKey(device));
   }
   renderPicker();
 }
@@ -856,9 +853,7 @@ function addCustomFromPicker() {
     state.customs.push(customDevice);
     chrome.storage.local.set({ [K_CUSTOMS]: state.customs });
   }
-  const created = ensureKey(customDevice);
-  state.devices.push(created);
-  appendDevice(created);
+  insertDevice(ensureKey(customDevice));
   renderPicker();
 }
 

@@ -75,7 +75,17 @@ function selectedDevices() {
   for (const device of allDevices()) {
     if (state.selected.has(device.id)) list.push(cloneDevice(device));
   }
-  return list;
+  /* 预览页按宽度升序摆放，首次打开时即从左到右由小到大 */
+  return list.sort((a, b) => a.width - b.width);
+}
+
+function addSelectedId(id) {
+  /* 与预览页一致：新选中的设备按宽度插到合适位置 */
+  const device = findDevice(id);
+  const order = Array.from(state.selected);
+  const width = device ? device.width : Infinity;
+  const index = window.VM_insertIndex(order.map(findDevice).filter(Boolean), width);
+  state.selected = new Set(order.slice(0, index).concat(id, order.slice(index)));
 }
 
 function saveSelection() {
@@ -143,7 +153,7 @@ function buildChip(device, removable) {
 
 function toggleDevice(id) {
   if (state.selected.has(id)) state.selected.delete(id);
-  else state.selected.add(id);
+  else addSelectedId(id);
   saveSelection();
   for (const chip of document.querySelectorAll(`.chip[data-id="${CSS.escape(id)}"]`)) {
     chip.classList.toggle('on', state.selected.has(id));
@@ -172,7 +182,7 @@ function addCustom() {
     state.customs.push({ id, name: '自定义', width: w, height: h, dpr: 1, mobile: w < 768 });
     chrome.storage.local.set({ [K_CUSTOMS]: state.customs });
   }
-  state.selected.add(id);
+  addSelectedId(id);
   saveSelection();
   renderGroups();
   syncUI();

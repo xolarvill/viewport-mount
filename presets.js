@@ -77,3 +77,9 @@ window.VM_findDevice = function (id) {
   }
   return null;
 };
+
+/* 新视口按宽度升序摆放：返回应插入到第一个更宽设备之前的索引 */
+window.VM_insertIndex = function (devices, width) {
+  const index = devices.findIndex((device) => device.width > width);
+  return index < 0 ? devices.length : index;
+};
